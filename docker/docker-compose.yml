@@ -1,0 +1,148 @@
+services:
+  activemq:
+    image: apache/activemq-classic:5.18.7
+    container_name: honeygrid-activemq
+    ports:
+      - "61616:61616"   # OpenWire JMS broker
+      - "8161:8161"     # ActiveMQ Web Console (admin / admin)
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/61616'"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  manager:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: honeygrid-manager
+    depends_on:
+      activemq:
+        condition: service_healthy
+    environment:
+      HONEYGRID_BROKER_URL: "tcp://activemq:61616"
+      HONEYGRID_RMI_PORT: "1099"
+      HONEYGRID_RMI_OBJECT_PORT: "1100"
+      HONEYGRID_UDP_PORT: "9999"
+    ports:
+      - "1099:1099"
+      - "1100:1100"
+      - "9999:9999/udp"
+    command: ["com.honeygrid.manager.ManagerMain"]
+
+  analyzer:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: honeygrid-analyzer
+    depends_on:
+      activemq:
+        condition: service_healthy
+      manager:
+        condition: service_started
+    environment:
+      HONEYGRID_BROKER_URL: "tcp://activemq:61616"
+      HONEYGRID_RMI_HOST: "manager"
+      HONEYGRID_RMI_PORT: "1099"
+      HONEYGRID_GEOIP_ENABLED: "true"
+      ABUSEIPDB_API_KEY: "${ABUSEIPDB_API_KEY:-}"
+    command: ["com.honeygrid.analyzer.AnalyzerMain"]
+
+  notifier:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: honeygrid-notifier
+    depends_on:
+      activemq:
+        condition: service_healthy
+    environment:
+      HONEYGRID_BROKER_URL: "tcp://activemq:61616"
+    volumes:
+      - ../logs:/app/logs
+    command: ["com.honeygrid.analyzer.AlertNotifier"]
+
+  sensor-ssh:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: honeygrid-sensor-ssh
+    depends_on:
+      activemq:
+        condition: service_healthy
+      manager:
+        condition: service_started
+    environment:
+      HONEYGRID_BROKER_URL: "tcp://activemq:61616"
+      HONEYGRID_RMI_HOST: "manager"
+      HONEYGRID_UDP_HOST: "manager"
+      SENSOR_ID: "sensor-ssh-1"
+      SENSOR_SERVICE: "SSH"
+      SENSOR_PORT: "2222"
+    ports:
+      - "2222:2222"
+    command: ["com.honeygrid.sensor.SensorMain"]
+
+  sensor-telnet:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: honeygrid-sensor-telnet
+    depends_on:
+      activemq:
+        condition: service_healthy
+      manager:
+        condition: service_started
+    environment:
+      HONEYGRID_BROKER_URL: "tcp://activemq:61616"
+      HONEYGRID_RMI_HOST: "manager"
+      HONEYGRID_UDP_HOST: "manager"
+      SENSOR_ID: "sensor-telnet-1"
+      SENSOR_SERVICE: "TELNET"
+      SENSOR_PORT: "2323"
+    ports:
+      - "2323:2323"
+    command: ["com.honeygrid.sensor.SensorMain"]
+
+  sensor-http:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: honeygrid-sensor-http
+    depends_on:
+      activemq:
+        condition: service_healthy
+      manager:
+        condition: service_started
+    environment:
+      HONEYGRID_BROKER_URL: "tcp://activemq:61616"
+      HONEYGRID_RMI_HOST: "manager"
+      HONEYGRID_UDP_HOST: "manager"
+      SENSOR_ID: "sensor-http-1"
+      SENSOR_SERVICE: "HTTP"
+      SENSOR_PORT: "8080"
+    ports:
+      - "8080:8080"
+    command: ["com.honeygrid.sensor.SensorMain"]
+
+  sensor-https:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: honeygrid-sensor-https
+    depends_on:
+      activemq:
+        condition: service_healthy
+      manager:
+        condition: service_started
+    environment:
+      HONEYGRID_BROKER_URL: "tcp://activemq:61616"
+      HONEYGRID_RMI_HOST: "manager"
+      HONEYGRID_UDP_HOST: "manager"
+      SENSOR_ID: "sensor-https-tls-1"
+      SENSOR_SERVICE: "HTTPS_TLS"
+      SENSOR_PORT: "8443"
+      SENSOR_TLS: "true"
+    ports:
+      - "8443:8443"
+    command: ["com.honeygrid.sensor.SensorMain"]

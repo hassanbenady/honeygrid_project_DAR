@@ -1,0 +1,15 @@
+target/
+logs/
+certs/
+*.class
+*.log
+*.p12
+*.jks
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+.DS_Store
+Thumbs.db
